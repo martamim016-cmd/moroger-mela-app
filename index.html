@@ -403,17 +403,26 @@ main.main {
 <meta name="apple-mobile-web-app-title" content="Moroger Mela">
 <meta name="mobile-web-app-capable" content="yes">
 <style id="moroger-mela-pwa-install-style">
-#mmPwaOverlay{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.62);display:none;align-items:center;justify-content:center;padding:18px;font-family:inherit}
-#mmPwaCard{width:min(420px,100%);background:#fff;color:#17352a;border-radius:22px;padding:22px;box-shadow:0 22px 70px #0005;text-align:center;position:relative}
-#mmPwaCard img{width:82px;height:82px;object-fit:cover;border-radius:20px;box-shadow:0 5px 18px #0002}
-#mmPwaCard h2{font-size:21px;margin:12px 0 7px;color:#075d3e}
-#mmPwaCard p{font-size:14px;line-height:1.65;margin:8px 0 16px;color:#42564c}
-#mmPwaInstall{width:100%;border:0;border-radius:13px;padding:13px 16px;background:#08734b;color:#fff;font-size:16px;font-weight:800;cursor:pointer}
-#mmPwaLater{margin-top:10px;border:0;background:transparent;color:#60746a;padding:10px 16px;font-weight:700;cursor:pointer}
-#mmPwaClose{position:absolute;right:12px;top:10px;border:0;background:#edf4ef;border-radius:50%;width:32px;height:32px;font-size:20px;color:#365448;cursor:pointer}
+#mmPwaOverlay{position:fixed;inset:0;z-index:2147483000;background:rgba(5,24,16,.82);display:flex;align-items:center;justify-content:center;padding:18px;font-family:inherit;overscroll-behavior:contain}
+#mmPwaCard{width:min(420px,100%);background:#fff;color:#17352a;border-radius:22px;padding:24px 22px;box-shadow:0 22px 70px #0007;text-align:center;position:relative}
+#mmPwaCard img{width:86px;height:86px;object-fit:cover;border-radius:21px;box-shadow:0 5px 18px #0002}
+#mmPwaCard h2{font-size:21px;margin:13px 0 7px;color:#075d3e}
+#mmPwaCard p{font-size:14px;line-height:1.7;margin:9px 0 17px;color:#42564c}
+#mmPwaInstall{width:100%;border:0;border-radius:13px;padding:14px 16px;background:linear-gradient(135deg,#08734b,#0b9662);color:#fff;font-size:16px;font-weight:800;cursor:pointer}
+#mmPwaInstall:disabled{opacity:.65;cursor:wait}
+#mmPwaHint{font-size:12px!important;color:#687b71!important;margin:13px 0 0!important}
 </style>
 
 </head><body>
+<div id="mmPwaOverlay" role="dialog" aria-modal="true" aria-labelledby="mmPwaTitle">
+ <div id="mmPwaCard">
+  <img src="./icons/icon-192.png" alt="Moroger Mela অ্যাপ আইকন">
+  <h2 id="mmPwaTitle">Moroger Mela ইনস্টল করুন</h2>
+  <p id="mmPwaMessage">অ্যাপটি ইনস্টল করে ব্যবহার শুরু করুন। ইনস্টল না করা পর্যন্ত অ্যাপ ব্যবহার করা যাবে না।</p>
+  <button id="mmPwaInstall" type="button">অ্যাপ ইনস্টল করুন</button>
+  <p id="mmPwaHint">ইনস্টল করার পর হোম স্ক্রিনের Moroger Mela আইকন থেকে অ্যাপটি খুলুন।</p>
+ </div>
+</div>
 <div aria-label="Moroger Mela Login" id="mmLogin">
 <div class="mm-backdrop"></div>
 <div class="mm-stage">
@@ -3552,33 +3561,77 @@ window.openPrivacyPolicy=function(){
 <script id="moroger-mela-pwa-loader">
 (()=>{
  'use strict';
+ const overlay=document.getElementById('mmPwaOverlay');
+ const message=document.getElementById('mmPwaMessage');
+ const hint=document.getElementById('mmPwaHint');
+ const button=document.getElementById('mmPwaInstall');
  let installPrompt=null;
  const standalone=()=>window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
  const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
- const dismissed=()=>{try{return Number(localStorage.getItem('mmPwaDismissedAt')||0)>Date.now()-3*24*60*60*1000}catch(e){return false}};
- function makePopup(){
-  if(document.getElementById('mmPwaOverlay')||standalone()||dismissed())return;
-  const overlay=document.createElement('div');overlay.id='mmPwaOverlay';overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');overlay.setAttribute('aria-labelledby','mmPwaTitle');
-  overlay.innerHTML='<div id="mmPwaCard"><button id="mmPwaClose" type="button" aria-label="বন্ধ করুন">×</button><img src="./icons/icon-192.png" alt="Moroger Mela অ্যাপ আইকন"><h2 id="mmPwaTitle">Moroger Mela অ্যাপ ইনস্টল করুন</h2><p id="mmPwaMessage">আপনার ডিভাইসে অ্যাপটি ইনস্টল করে দ্রুত ব্যবহার করুন।</p><button id="mmPwaInstall" type="button">অ্যাপ ইনস্টল করুন</button><button id="mmPwaLater" type="button">এখন নয়</button></div>';
-  document.body.appendChild(overlay);
-  const msg=overlay.querySelector('#mmPwaMessage'),btn=overlay.querySelector('#mmPwaInstall');
-  const close=()=>{overlay.remove();try{localStorage.setItem('mmPwaDismissedAt',String(Date.now()))}catch(e){}};
-  overlay.querySelector('#mmPwaClose').addEventListener('click',close);overlay.querySelector('#mmPwaLater').addEventListener('click',close);
+ const isAndroid=()=>/android/i.test(navigator.userAgent);
+ const showGate=()=>{if(standalone()){overlay?.remove();return;} if(overlay)overlay.style.display='flex';};
+ const showManualInstructions=()=>{
   if(isIOS()){
-   msg.textContent='iPhone/iPad-এ Safari-এর Share বাটনে চাপ দিন, তারপর “Add to Home Screen” নির্বাচন করুন।';
-   btn.textContent='কীভাবে ইনস্টল করবেন';btn.addEventListener('click',()=>{msg.textContent='Safari-এর নিচের Share আইকনে চাপ দিন → Add to Home Screen → Add।';btn.textContent='বুঝেছি';btn.onclick=close});
-  }else if(installPrompt){
-   btn.addEventListener('click',async()=>{btn.disabled=true;try{installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;overlay.remove()}catch(e){btn.disabled=false}});
+   message.textContent='iPhone বা iPad-এ Safari দিয়ে এই ওয়েবসাইট খুলুন। নিচের Share (শেয়ার) আইকনে চাপ দিয়ে “Add to Home Screen” নির্বাচন করুন, তারপর Add চাপুন।';
+   hint.textContent='ইনস্টল শেষ হলে Home Screen থেকে Moroger Mela আইকনটি খুলুন।';
+  }else if(isAndroid()){
+   message.textContent='Chrome-এর উপরের ⋮ মেনু খুলুন। “Install app” অথবা “Add to Home screen” নির্বাচন করে ইনস্টল সম্পন্ন করুন।';
+   hint.textContent='ইনস্টল শেষ হলে Home Screen থেকে Moroger Mela আইকনটি খুলুন।';
   }else{
-   msg.textContent='ব্রাউজারের মেনু (⋮) খুলে “Install app” বা “Add to Home screen” নির্বাচন করুন। অপশনটি না দেখালে Chrome/Edge দিয়ে HTTPS ওয়েবসাইটটি খুলুন।';
-   btn.textContent='ঠিক আছে';btn.addEventListener('click',close);
+   message.textContent='Chrome বা Edge-এর মেনু খুলে “Install Moroger Mela” / “Install app” নির্বাচন করুন।';
+   hint.textContent='ইনস্টল শেষ হলে Desktop বা Apps তালিকার Moroger Mela আইকন থেকে খুলুন।';
   }
-  overlay.style.display='flex';
+  button.textContent='ইনস্টল করার নিয়ম দেখানো হয়েছে';
+ };
+ const showInstalledMessage=()=>{
+  message.textContent='ইনস্টল সম্পন্ন হয়েছে! এখন এই ব্রাউজার ট্যাব বন্ধ করে Home Screen বা Desktop-এর Moroger Mela আইকন থেকে অ্যাপটি খুলুন।';
+  hint.textContent='অ্যাপটি ইনস্টল করা অবস্থায় আইকন থেকে খুললেই ব্যবহার করতে পারবেন।';
+  button.textContent='ইনস্টল সম্পন্ন';
+  button.disabled=true;
+ };
+ if(standalone()){
+  overlay?.remove();
+ }else{
+  showGate();
+  showManualInstructions();
  }
- window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installPrompt=e;const b=document.querySelector('#mmPwaInstall'),m=document.querySelector('#mmPwaMessage');if(b){b.textContent='অ্যাপ ইনস্টল করুন';b.onclick=async()=>{b.disabled=true;try{installPrompt.prompt();await installPrompt.userChoice;installPrompt=null;document.querySelector('#mmPwaOverlay')?.remove()}catch(err){b.disabled=false}}}if(m)m.textContent='আপনার ডিভাইসে Moroger Mela অ্যাপটি ইনস্টল করুন।'});
- window.addEventListener('appinstalled',()=>{const el=document.getElementById('mmPwaOverlay');if(el)el.remove();try{localStorage.removeItem('mmPwaDismissedAt')}catch(e){}});
- if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(err=>console.warn('PWA service worker registration failed:',err)));}
- window.addEventListener('load',()=>setTimeout(makePopup,1200));
+ button?.addEventListener('click',async()=>{
+  if(standalone()){overlay?.remove();return;}
+  if(installPrompt){
+   button.disabled=true;
+   try{
+    await installPrompt.prompt();
+    const choice=await installPrompt.userChoice;
+    installPrompt=null;
+    if(choice&&choice.outcome==='accepted'){
+     message.textContent='ইনস্টল প্রক্রিয়া শুরু হয়েছে। ইনস্টল শেষ হলে ব্রাউজার ট্যাব বন্ধ করে Home Screen-এর Moroger Mela আইকন থেকে অ্যাপটি খুলুন।';
+     hint.textContent='এই পেজে অ্যাপ চালু হবে না; ইনস্টল করা অ্যাপের আইকন থেকেই খুলতে হবে।';
+     button.textContent='ইনস্টল অপেক্ষমাণ';
+    }else{
+     showManualInstructions();
+     button.disabled=false;
+    }
+   }catch(err){showManualInstructions();button.disabled=false;}
+  }else{
+   showManualInstructions();
+  }
+ });
+ window.addEventListener('beforeinstallprompt',event=>{
+  event.preventDefault();
+  installPrompt=event;
+  if(!standalone()){
+   message.textContent='আপনার ডিভাইসে Moroger Mela অ্যাপ ইনস্টল করতে নিচের বাটনে চাপ দিন।';
+   hint.textContent='ইনস্টল সম্পন্ন হলে Home Screen বা Desktop-এর অ্যাপ আইকন থেকে খুলুন।';
+   button.textContent='অ্যাপ ইনস্টল করুন';
+   button.disabled=false;
+  }
+ });
+ window.addEventListener('appinstalled',()=>{showInstalledMessage();});
+ if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(err=>console.warn('PWA service worker registration failed:',err)));
+ }
+ // Keep the install gate active unless the app is actually running in standalone mode.
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&standalone())overlay?.remove();});
 })();
 </script>
 
