@@ -1,7 +1,7 @@
 
 /* Moroger Mela PWA Service Worker — Vercel-ready */
 
-const CACHE_NAME = 'moroger-mela-pwa-v4';
+const CACHE_NAME = 'moroger-mela-pwa-v6';
 
 const APP_BASE = new URL('./', self.registration.scope);
 const APP_SHELL_URL = APP_BASE.href;
@@ -106,6 +106,21 @@ self.addEventListener('fetch', event => {
       }
     })());
 
+    return;
+  }
+
+  // Runtime cache for extracted images/fonts: keep the first HTML response light
+  // and cache assets only when the browser actually requests them.
+  if (/\.(?:png|webp|jpe?g|ttf|woff2?)$/i.test(url.pathname)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request);
+      const network = fetch(request).then(response => {
+        if (response && response.ok) cache.put(request, response.clone()).catch(() => {});
+        return response;
+      }).catch(() => null);
+      return cached || await network || Response.error();
+    })());
     return;
   }
 
