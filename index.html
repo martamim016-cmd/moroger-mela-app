@@ -3660,8 +3660,8 @@ window.openPrivacyPolicy=function(){
  const setMessage=(message)=>{const el=popup&&popup.querySelector('#mmPwaMessage');if(el)el.textContent=message;};
  const setButton=(label,disabled=false)=>{const btn=popup&&popup.querySelector('#mmPwaInstall');if(btn){btn.textContent=label;btn.disabled=disabled;}};
  const closeIfStandalone=()=>{if(isStandalone()){clearDismissal();closePopup();return true;}return false;};
- async function isAlreadyInstalled(){
-  // Standalone display mode is the reliable cross-platform signal for this web app.
+ function isAlreadyInstalled(){
+  // Keep this synchronous: the install prompt must be opened during the original tap.
   return isStandalone();
  }
  function showManualInstructions(){
@@ -3672,7 +3672,7 @@ window.openPrivacyPolicy=function(){
  }
  async function handleInstallClick(){
   if(installPending)return;
-  if(await isAlreadyInstalled()){closePopup();return;}
+  if(isAlreadyInstalled()){closePopup();return;}
   if(isIOS()||!deferredInstallPrompt){showManualInstructions();return;}
   const promptEvent=deferredInstallPrompt;
   deferredInstallPrompt=null;
