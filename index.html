@@ -1448,6 +1448,7 @@ function deleteStaff(id){if(!confirm('কর্মী মুছবেন? পু
   if(!auth||!auth.currentUser||!firestore||!navigator.onLine)return;
   const uid=auth.currentUser.uid;
   if(activeStorageUid!==uid){status('অ্যাকাউন্টের ডাটা আলাদা করা হচ্ছে…');return;}
+  if(window.mmSalesWriteCount>0){syncRequested=true;return;}
   if(syncBusy){syncRequested=true;return;}
   const epoch=syncEpoch;
   const isCurrent=()=>!!auth&&!!auth.currentUser&&auth.currentUser.uid===uid&&activeStorageUid===uid&&syncEpoch===epoch;
@@ -2479,18 +2480,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
 
  function setRowLocked(tr,locked){tr.dataset.rowLocked=locked?'1':'0';tr.dataset.manualEditing=locked?'0':'1';tr.querySelectorAll('.row-date,.row-qty,.row-rate').forEach(el=>{if(el)el.readOnly=!!locked;});const amount=tr.querySelector('.row-amount');if(amount)amount.readOnly=!!locked||!isChicken();const b=tr.querySelector('.sales-lock-toggle');if(b){b.textContent=locked?'সম্পাদনা':'লক';b.setAttribute('aria-label',locked?'সারি আনলক করে সম্পাদনা করুন':'সারি লক করুন');b.classList.toggle('is-locked',!!locked);}}
- function saveDraft(){
-  if(restoringDraft||!currentCategory)return;
-  try{
-   const pending=[...rowsHost.querySelectorAll('.sales-input-row')].filter(tr=>rowHasData(tr)&&!rowComplete(tr)).map(tr=>({
-    date:tr.querySelector('.row-date')?.value||'',qty:tr.querySelector('.row-qty')?.value||'',rate:tr.querySelector('.row-rate')?.value||'',amount:tr.querySelector('.row-amount')?.value||'',weight:tr.querySelector('.row-weight')?.value||''
-   }));
-   if(pending.length)localStorage.setItem(draftKey(),JSON.stringify(pending));else localStorage.removeItem(draftKey());
-   db.salesDrafts=db.salesDrafts||[];const id=draftKey(),ix=db.salesDrafts.findIndex(x=>x.id===id);const record={id,category:currentCategory,breed:currentBreed||'',date:$('salesWorkDate')?.value||todayISO(),rows:pending,updatedAt:new Date().toISOString()};
-   if(pending.length){if(ix>=0)db.salesDrafts[ix]=record;else db.salesDrafts.unshift(record);}else if(ix>=0)db.salesDrafts.splice(ix,1);
-   persist();
-  }catch(e){console.warn('Sales draft save failed',e);}
- }
+ function saveDraft(){ /* অসম্পূর্ণ বিক্রয় সারি ড্রাফট হিসেবে সংরক্ষণ করা হবে না। */ }
  function addRows(count=1){
   const start=rowsHost.children.length;
   for(let n=0;n<count;n++){
@@ -2565,20 +2555,41 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   if(aEl)aEl.textContent=money(a);
  }
  async function saveSalesRow(tr){
-  if(!currentCategory||!rowComplete(tr))throw new Error('বিক্রয়ের সারির তথ্য সম্পূর্ণ করুন');
-  const date=tr.querySelector('.row-date')?.value||$('salesWorkDate').value||todayISO();
-  const qty=bnNum(tr.querySelector('.row-qty').value),rate=bnNum(tr.querySelector('.row-rate').value),amount=bnNum(tr.querySelector('.row-amount').value);
-  const item=(currentCategory==='মুরগি'||currentCategory==='হাঁস')?(currentBreed||tr.querySelector('.row-breed').value):currentCategory;
-  const weight=isChicken()?bnNum(tr.querySelector('.row-weight')?.value):0;
-  const id=tr.dataset.saleId||(tr.dataset.saleId='SAL-'+Date.now()+'-'+Math.random().toString(36).slice(2,9));
-  const old=(db.sales||[]).find(x=>String(x.id)===String(id)),now=new Date();
-  const savedAt=now.getTime();const entry={...(old||{}),id,type:'পাখি',animalCategory:currentCategory,item,qty,weight,rate,amount,date,time:now.toTimeString().slice(0,8),createdAt:old?.createdAt||now.toISOString(),updatedAt:now.toISOString(),savedAt,cloudPending:false,historicalEntry:date<todayISO()};
-  const idx=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(idx>=0)db.sales[idx]=entry;else{db.sales=db.sales||[];db.sales.unshift(entry);}
-  persist();saveDraft();
-  const nextBtn=tr.querySelector('.sales-next-row');if(nextBtn)nextBtn.textContent='সংরক্ষণ…';
-  if(!navigator.onLine){entry.cloudPending=true;const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;persist();if(nextBtn)nextBtn.textContent='অফলাইনে সেভ';tr.dataset.saveFailed='1';renderRecentSales();alert('ইন্টারনেট সংযোগ নেই। বিক্রয়ের তথ্য এই ডিভাইসে সংরক্ষিত হয়েছে। ইন্টারনেট ফিরলে স্বয়ংক্রিয়ভাবে ক্লাউডে পাঠানো হবে।');return true;}
-  try{if(typeof window.mmCloudSaveRecord!=='function')throw new Error('ক্লাউড সংযোগ প্রস্তুত নয়');await window.mmCloudSaveRecord('sales',entry);entry.cloudPending=false;const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;persist();if(nextBtn)nextBtn.textContent='সংরক্ষিত';tr.dataset.saveFailed='0';renderRecentSales();return true;}
-  catch(err){console.error('Sales cloud save failed; keeping local record and scheduling sync',err);entry.cloudPending=true;const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;persist();window.mmScheduleCloudSync?.();if(nextBtn)nextBtn.textContent='ডিভাইসে সেভ';tr.dataset.saveFailed='1';renderRecentSales();alert('ক্লাউডে সংরক্ষণ ব্যর্থ হয়েছে। তবে তথ্য এই ডিভাইসে সংরক্ষিত আছে।\n\nসমস্যা: '+(err?.message||'অজানা ত্রুটি')+'\n\nইন্টারনেট/ক্লাউড সংযোগ ঠিক হলে আবার স্বয়ংক্রিয়ভাবে সিঙ্ক হবে।');return true;}
+  if(tr.dataset.salesSavePromise)return tr.dataset.salesSavePromise;
+  const work=(async()=>{
+   if(!currentCategory||!rowComplete(tr))throw new Error('বিক্রয়ের সারির তথ্য সম্পূর্ণ করুন');
+   window.mmSalesWriteCount=(window.mmSalesWriteCount||0)+1;
+   try{
+    const date=tr.querySelector('.row-date')?.value||$('salesWorkDate').value||todayISO();
+    const qty=bnNum(tr.querySelector('.row-qty').value),rate=bnNum(tr.querySelector('.row-rate').value),amount=bnNum(tr.querySelector('.row-amount').value);
+    const item=(currentCategory==='মুরগি'||currentCategory==='হাঁস')?(currentBreed||tr.querySelector('.row-breed').value):currentCategory;
+    const weight=isChicken()?bnNum(tr.querySelector('.row-weight')?.value):0;
+    const id=tr.dataset.saleId||(tr.dataset.saleId='SAL-'+Date.now()+'-'+Math.random().toString(36).slice(2,9));
+    const old=(db.sales||[]).find(x=>String(x.id)===String(id)),now=new Date();
+    const entry={...(old||{}),id,type:'পাখি',animalCategory:currentCategory,item,qty,weight,rate,amount,date,time:now.toTimeString().slice(0,8),createdAt:old?.createdAt||now.toISOString(),updatedAt:now.toISOString(),savedAt:old?.savedAt||now.getTime(),cloudPending:true,historicalEntry:date<todayISO()};
+    const idx=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(idx>=0)db.sales[idx]=entry;else{db.sales=db.sales||[];db.sales.unshift(entry);}
+    persist();const nextBtn=tr.querySelector('.sales-next-row');if(nextBtn)nextBtn.textContent='সংরক্ষণ…';
+    if(!navigator.onLine){if(nextBtn)nextBtn.textContent='ডিভাইসে সেভ';tr.dataset.saveFailed='1';renderRecentSales();alert('ইন্টারনেট নেই। বিক্রয়ের তথ্য এই ডিভাইসে রাখা হয়েছে; ক্লাউডে এখনো সেভ হয়নি।');return true;}
+    try{
+     if(typeof window.mmCloudSaveRecord!=='function')throw new Error('ক্লাউড সংযোগ প্রস্তুত নয়');
+     await window.mmCloudSaveRecord('sales',entry);
+     entry.cloudPending=false;entry.updatedAt=new Date().toISOString();
+     const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;
+     persist();if(nextBtn)nextBtn.textContent='সংরক্ষিত';tr.dataset.saveFailed='0';renderRecentSales();return true;
+    }catch(err){
+     console.error('Sales cloud save failed; local record retained',err);
+     const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;
+     persist();if(nextBtn)nextBtn.textContent='ক্লাউডে সেভ হয়নি';tr.dataset.saveFailed='1';renderRecentSales();
+     alert('ক্লাউডে সংরক্ষণ ব্যর্থ হয়েছে। তথ্য এই ডিভাইসে আছে, কিন্তু ক্লাউডে সেভ হয়নি।\nসমস্যা: '+(err?.message||'অজানা ত্রুটি'));
+     return true;
+    }
+   }finally{
+    window.mmSalesWriteCount=Math.max(0,(window.mmSalesWriteCount||1)-1);
+    if(window.mmSalesWriteCount===0){if(window.mmScheduleCloudSync)window.mmScheduleCloudSync();}
+   }
+  })();
+  tr.dataset.salesSavePromise=work;
+  try{return await work;}finally{delete tr.dataset.salesSavePromise;}
  }
  const recentSalesHost=document.createElement('div');recentSalesHost.className='panel';recentSalesHost.id='mmRecentSalesPanel';recentSalesHost.innerHTML='<h3>সাম্প্রতিক বিক্রয়</h3><div id="mmRecentSalesList"><div class="empty">বিক্রয়ের তথ্য লোড হচ্ছে…</div></div>';
  const salesFormNode=$('salesForm');if(salesFormNode?.parentElement)salesFormNode.parentElement.insertAdjacentElement('afterend',recentSalesHost);
@@ -2597,21 +2608,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    tr.querySelector('.row-amount').value=x.amount??'';
    if(isChicken()){const w=tr.querySelector('.row-weight');if(w){w.value=x.weight??'';if(x.weight)tr.dataset.weightLocked='1';}}setRowLocked(tr,true);
   });
-  try{
-   const localDraft=(()=>{try{return JSON.parse(localStorage.getItem(draftKey())||'[]')}catch(_){return []}})();
-   const cloudDraft=(db.salesDrafts||[]).find(x=>x.id===draftKey())?.rows||[];
-   const draft=Array.isArray(localDraft)&&localDraft.length?localDraft:cloudDraft;
-   if(Array.isArray(draft)){
-    const pending=draft.filter(x=>!x.date||x.date===date);
-    pending.forEach((x,i)=>{
-     let tr=rowsHost.children[list.length+i];if(!tr){addRows(1);tr=rowsHost.lastElementChild;}
-     tr.querySelector('.row-date').value=x.date||date;
-     tr.querySelector('.row-qty').value=x.qty||'';tr.querySelector('.row-rate').value=x.rate||'';
-     tr.querySelector('.row-amount').value=x.amount||'';
-     if(isChicken()&&tr.querySelector('.row-weight'))tr.querySelector('.row-weight').value=x.weight||'';
-    });
-   }
-  }catch(e){}
+  // অসম্পূর্ণ সারি আর পুনরুদ্ধার করা হয় না; কেবল সম্পূর্ণ সেভ হওয়া বিক্রয় দেখানো হয়।
   if(list.length>0)addRows(1);
   rowsHost.querySelectorAll('.sales-input-row').forEach(calcRow);
   restoringDraft=false;renderTotals();
@@ -2636,7 +2633,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   if(e.target.classList.contains('row-amount')&&isChicken()){const w=tr.querySelector('.row-weight');if(w&&bnNum(w.value)>0)tr.dataset.weightLocked='1';}
   calcRow(tr);renderTotals();saveDraft();
  });
- form.addEventListener('focusout',e=>{const tr=e.target.closest('.sales-input-row');if(tr&&e.relatedTarget&&tr.contains(e.relatedTarget))return;if(tr&&tr.dataset.rowLocked!=='1'&&rowComplete(tr)){saveSalesRow(tr).then(()=>setRowLocked(tr,true)).catch(err=>{console.warn('Sales autosave failed',err);});}});
+ // ফোকাস বদলালে স্বয়ংক্রিয় দ্বিতীয় সেভ নয়; Next বা লক চাপলেই সেভ হবে।
  form.addEventListener('click',e=>{const del=e.target.closest('.sales-delete-row');if(del){deleteSalesRow(del.closest('.sales-input-row'));return;}const lock=e.target.closest('.sales-lock-toggle');if(lock){const tr=lock.closest('.sales-input-row');if(tr.dataset.rowLocked==='1'){setRowLocked(tr,false);tr.querySelector('.row-qty')?.focus();}else if(rowComplete(tr)){saveSalesRow(tr).then(()=>setRowLocked(tr,true)).catch(err=>alert('Firestore-এ সংরক্ষণ হয়নি। Retry করুন। '+(err.message||'')));}else alert('সারি লক করার আগে তথ্য সম্পূর্ণ করুন।');return;}const b=e.target.closest('.sales-next-row');if(b){const tr=b.closest('.sales-input-row');if(tr)focusNextRow(tr);}});
  form.addEventListener('keydown',e=>{
   if(e.key!=='Enter')return;const tr=e.target.closest('.sales-input-row');if(!tr)return;
