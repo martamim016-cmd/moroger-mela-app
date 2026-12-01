@@ -1481,7 +1481,7 @@ function deleteStaff(id){if(!confirm('কর্মী মুছবেন? পু
     for(let i=0;i<batchOps.length;i+=400){
      if(!isCurrent())return;
      const batch=firestore.batch();batchOps.slice(i,i+400).forEach(o=>o.kind==='set'?batch.set(o.ref,o.value):batch.delete(o.ref));
-     await batch.commit();if(!isCurrent())return;
+     await batch.commit();if(!isCurrent())return;if(window.mmSalesWriteCount>0){syncRequested=true;return;}
     }
     const existingTomb=new Set(tombSnap.docs.map(d=>d.id)),newTomb=[...tomb].filter(id=>!existingTomb.has(id));
     for(let i=0;i<newTomb.length;i+=400){
@@ -1490,6 +1490,7 @@ function deleteStaff(id){if(!confirm('কর্মী মুছবেন? পু
      await batch.commit();if(!isCurrent())return;
     }
     if(!isCurrent())return;
+    if(window.mmSalesWriteCount>0){syncRequested=true;return;}
     localStorage.setItem('pg2_'+k,JSON.stringify(merged));
     if(tomb.size)localStorage.setItem('mm_deleted_'+k,JSON.stringify([...tomb]));
    }
