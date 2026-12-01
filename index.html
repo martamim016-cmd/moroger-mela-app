@@ -1574,7 +1574,7 @@ function deleteStaff(id){if(!confirm('কর্মী মুছবেন? পু
   if(entered===null)return;
   const email=entered.trim().toLowerCase();
   if(!email){say('Gmail/ইমেইল ঠিকানা লিখুন।');return}
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){say('সঠিক Gmail/ইমেইল ঠিকানা লিখুন।');return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){say('সঠিক Gmail/ইমেইল ঠিকানা লিখুন।');return}
   if(!auth||!navigator.onLine){say('পাসওয়ার্ড রিসেট ইমেইল পাঠাতে ইন্টারনেট সংযোগ প্রয়োজন।');return}
   try{
    await auth.sendPasswordResetEmail(email);
@@ -3869,45 +3869,40 @@ window.openPrivacyPolicy=function(){
  'use strict';
  const $=id=>document.getElementById(id);
  const emailKey='moroger_mela_login_email_v2';
+ const desktop=()=>window.matchMedia('(min-width: 761px)').matches;
  function currentEmail(){
   try{
    const u=window.firebase&&firebase.auth&&firebase.auth().currentUser;
    if(u&&u.email)return u.email;
-   return localStorage.getItem(emailKey)||$('mmUser')?.value||'';
-  }catch(_){return $('mmUser')?.value||''}
+   const saved=localStorage.getItem(emailKey);if(saved)return saved;
+   const field=$('mmUser');return field&&field.value?field.value.trim():'';
+  }catch(_){return ''}
  }
- function mount(){
+ function ensureShortcut(){
   let b=$('mmAccountProfileShortcut');
-  if(window.matchMedia('(min-width: 761px)').matches){
-   if(!b){
-    b=document.createElement('button');b.type='button';b.id='mmAccountProfileShortcut';
-    b.innerHTML='<span aria-hidden="true">👤</span><span>প্রোফাইল</span>';
-    b.addEventListener('click',()=>{if(typeof window.openPage==='function')window.openPage('settings')});
-    document.body.appendChild(b);
-   }
-  }else if(b)b.remove();
-  const settings=$('settings');
-  if(settings){
-   let box=$('mmAccountEmail');
-   if(!box){
-    box=document.createElement('div');box.id='mmAccountEmail';
-    const heading=settings.querySelector('h2');
-    if(heading)heading.insertAdjacentElement('afterend',box);
-    else settings.insertBefore(box,settings.firstChild);
-   }
-   const e=currentEmail();
-   box.innerHTML='<small>লগইন করা Gmail / ইমেইল</small>';
-   const value=document.createElement('span');value.textContent=e||'ইমেইল পাওয়া যায়নি';box.appendChild(value);
+  if(!desktop()){if(b)b.remove();return}
+  if(!b){
+   b=document.createElement('button');b.type='button';b.id='mmAccountProfileShortcut';
+   b.innerHTML='<span aria-hidden="true">👤</span><span>প্রোফাইল</span>';
+   b.addEventListener('click',()=>{if(typeof window.openPage==='function')window.openPage('settings')});
+   document.body.appendChild(b);
   }
  }
- function refresh(){mount()}
+ function ensureEmail(){
+  const settings=$('settings');if(!settings)return;
+  let box=$('mmAccountEmail');
+  if(!box){box=document.createElement('div');box.id='mmAccountEmail';const h=settings.querySelector('h1,h2');if(h)h.insertAdjacentElement('afterend',box);else settings.insertBefore(box,settings.firstChild)}
+  box.replaceChildren();
+  const small=document.createElement('small');small.textContent='লগইন করা Gmail / ইমেইল';
+  const value=document.createElement('span');value.textContent=currentEmail()||'লগইন করা ইমেইল পাওয়া যায়নি';
+  box.append(small,value);
+ }
+ function refresh(){ensureShortcut();ensureEmail()}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh,{once:true});else refresh();
- window.addEventListener('resize',refresh);
- window.addEventListener('pageshow',refresh);
+ window.addEventListener('resize',refresh);window.addEventListener('pageshow',refresh);window.addEventListener('focus',refresh);
  if(window.firebase&&firebase.auth){try{firebase.auth().onAuthStateChanged(()=>setTimeout(refresh,0))}catch(_){}}
- const observer=new MutationObserver(()=>{if(!$('mmAccountEmail')||!$('mmAccountProfileShortcut'))refresh()});
- observer.observe(document.documentElement,{childList:true,subtree:true});
- setInterval(refresh,2500);
+ const observer=new MutationObserver(()=>{if(!$('settings')||!$('mmAccountEmail')||(desktop()&&!$('mmAccountProfileShortcut')))refresh()});
+ observer.observe(document.documentElement,{childList:true,subtree:true});setInterval(refresh,3000);
 })();
 </script>
 <script id="mm-profile-phone-memory-fix">
