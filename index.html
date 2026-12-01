@@ -2569,21 +2569,21 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const weight=isChicken()?bnNum(tr.querySelector('.row-weight')?.value):0;
   const id=tr.dataset.saleId||(tr.dataset.saleId='SAL-'+Date.now()+'-'+Math.random().toString(36).slice(2,9));
   const old=(db.sales||[]).find(x=>String(x.id)===String(id)),now=new Date();
-  const entry={...(old||{}),id,type:'পাখি',animalCategory:currentCategory,item,qty,weight,rate,amount,date,time:old?.time||now.toTimeString().slice(0,8),createdAt:old?.createdAt||now.toISOString(),historicalEntry:date<todayISO()};
+  const savedAt=now.getTime();const entry={...(old||{}),id,type:'পাখি',animalCategory:currentCategory,item,qty,weight,rate,amount,date,time:now.toTimeString().slice(0,8),createdAt:old?.createdAt||now.toISOString(),updatedAt:now.toISOString(),savedAt,cloudPending:false,historicalEntry:date<todayISO()};
   const idx=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(idx>=0)db.sales[idx]=entry;else{db.sales=db.sales||[];db.sales.unshift(entry);}
   persist();saveDraft();
   const nextBtn=tr.querySelector('.sales-next-row');if(nextBtn)nextBtn.textContent='সংরক্ষণ…';
   try{if(typeof window.mmCloudSaveRecord!=='function')throw new Error('Firestore সংযোগ প্রস্তুত নয়');await window.mmCloudSaveRecord('sales',entry);if(nextBtn)nextBtn.textContent='সংরক্ষিত';tr.dataset.saveFailed='0';renderRecentSales();return true;}
-  catch(err){console.error('Sales Firestore save failed',err);if(nextBtn)nextBtn.textContent='Retry';tr.dataset.saveFailed='1';throw err;}
+  catch(err){console.error('Sales cloud save failed; keeping local record and scheduling sync',err);entry.cloudPending=true;const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;persist();window.mmScheduleCloudSync?.();if(nextBtn)nextBtn.textContent='ডিভাইসে সেভ';tr.dataset.saveFailed='1';renderRecentSales();return true;}
  }
  const recentSalesHost=document.createElement('div');recentSalesHost.className='panel';recentSalesHost.id='mmRecentSalesPanel';recentSalesHost.innerHTML='<h3>সাম্প্রতিক বিক্রয়</h3><div id="mmRecentSalesList"><div class="empty">বিক্রয়ের তথ্য লোড হচ্ছে…</div></div>';
  const salesFormNode=$('salesForm');if(salesFormNode?.parentElement)salesFormNode.parentElement.insertAdjacentElement('afterend',recentSalesHost);
- function renderRecentSales(){const el=$('mmRecentSalesList');if(!el)return;const list=(db.sales||[]).filter(x=>x&&(x.type==='পাখি'||x.animalCategory)).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||String(b.time||b.createdAt||'').localeCompare(String(a.time||a.createdAt||'')));if(!list.length){el.innerHTML='<div class="empty">এখনো কোনো বিক্রয় রেকর্ড নেই।</div>';return;}el.innerHTML='<div class="purchase-sheet-scroll"><table class="purchase-sheet"><thead><tr><th>তারিখ</th><th>পোল্ট্রি</th><th>জাত</th><th>সংখ্যা</th><th>ওজন</th><th>দর</th><th>মোট টাকা</th></tr></thead><tbody>'+list.slice(0,30).map(x=>'<tr><td>'+esc(x.date||'')+'</td><td>'+esc(x.animalCategory||'মুরগি')+'</td><td>'+esc(x.item||x.animalCategory||'')+'</td><td>'+bnNum(x.qty).toLocaleString('bn-BD')+'</td><td>'+bnNum(x.weight).toLocaleString('bn-BD',{maximumFractionDigits:3})+'</td><td>'+money(x.rate)+'</td><td>'+money(x.amount)+'</td></tr>').join('')+'</tbody></table></div>';}
+ function renderRecentSales(){const el=$('mmRecentSalesList');if(!el)return;const list=(db.sales||[]).filter(x=>x&&(x.type==='পাখি'||x.animalCategory)).slice().sort((a,b)=>(Number(b.savedAt)||Date.parse(b.updatedAt||b.createdAt||0)||0)-(Number(a.savedAt)||Date.parse(a.updatedAt||a.createdAt||0)||0));if(!list.length){el.innerHTML='<div class="empty">এখনো কোনো বিক্রয় রেকর্ড নেই।</div>';return;}el.innerHTML='<div class="purchase-sheet-scroll"><table class="purchase-sheet"><thead><tr><th>তারিখ</th><th>পোল্ট্রি</th><th>জাত</th><th>সংখ্যা</th><th>ওজন</th><th>দর</th><th>মোট টাকা</th></tr></thead><tbody>'+list.slice(0,30).map(x=>'<tr><td>'+esc(x.date||'')+'</td><td>'+esc(x.animalCategory||'মুরগি')+'</td><td>'+esc(x.item||x.animalCategory||'')+'</td><td>'+bnNum(x.qty).toLocaleString('bn-BD')+'</td><td>'+bnNum(x.weight).toLocaleString('bn-BD',{maximumFractionDigits:3})+'</td><td>'+money(x.rate)+'</td><td>'+money(x.amount)+'</td></tr>').join('')+'</tbody></table></div>';}
  function loadDateEntries(){
   if(!currentCategory)return;
   const date=$('salesWorkDate').value||todayISO();
   restoringDraft=true;rowsHost.innerHTML='';addRows(1);
-  const list=(db.sales||[]).filter(x=>(x.animalCategory||'মুরগি')===currentCategory&&x.date===date&&(!currentBreed||x.item===currentBreed));
+  const list=(db.sales||[]).filter(x=>(x.animalCategory||'মুরগি')===currentCategory&&x.date===date&&(!currentBreed||x.item===currentBreed)).slice().sort((a,b)=>(Number(b.savedAt)||Date.parse(b.updatedAt||b.createdAt||0)||0)-(Number(a.savedAt)||Date.parse(a.updatedAt||a.createdAt||0)||0));
   while(rowsHost.children.length<list.length)addRows(1);
   list.forEach((x,i)=>{
    const tr=rowsHost.children[i];if(!tr)return;
