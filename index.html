@@ -1358,6 +1358,7 @@ function deleteStaff(id){if(!confirm('কর্মী মুছবেন? পু
  function showLabels(){[['mmUser','label[for="mmUser"]'],['mmPass','label[for="mmPass"]']].forEach(([id,sel])=>{const e=$(id),l=form.querySelector(sel);if(e&&l)l.style.display=e.value.trim()?'none':''})}
  function applyLoginMode(){
   const email=$('mmUser'),saved=remembered();
+  const switchAccount=$('mmSwitchAccount');if(switchAccount)switchAccount.hidden=!saved;
   if(saved){email.value='';email.hidden=true;email.style.display='none';email.required=false;const l=form.querySelector('label[for="mmUser"]');if(l)l.style.display='none';}
   else{email.hidden=false;email.style.removeProperty('display');email.required=true;}
   showLabels();
@@ -1613,6 +1614,7 @@ function deleteStaff(id){if(!confirm('কর্মী মুছবেন? পু
   status('Firebase SDK লোড হয়নি · অনলাইনে খুলুন');
  }
  window.addEventListener('online',()=>{if(auth?.currentUser)scheduleSync()});
+ const switchAccount=document.createElement('button');switchAccount.id='mmSwitchAccount';switchAccount.type='button';switchAccount.textContent='অন্য অ্যাকাউন্টে লগইন';switchAccount.hidden=true;switchAccount.style.cssText='position:absolute;left:14%;top:86.4%;width:72%;height:4.8%;border:0;border-radius:24px;background:rgba(255,255,255,.92);color:#176b42;font:700 clamp(11px,1.8vw,16px) system-ui;cursor:pointer;z-index:5';switchAccount.addEventListener('click',()=>{try{localStorage.removeItem(rememberedKey)}catch(_){};const email=$('mmUser');email.value='';email.hidden=false;email.required=true;email.style.removeProperty('display');const label=form.querySelector('label[for="mmUser"]');if(label)label.style.display='';$('mmPass').value='';applyLoginMode();email.focus();say('অন্য অ্যাকাউন্টের ইমেইল ও পাসওয়ার্ড লিখুন।')});form.appendChild(switchAccount);
  const logout=document.createElement('button');logout.id='mmLogout';logout.type='button';logout.textContent='↪ লগআউট';logout.title='লগআউট';logout.setAttribute('aria-label','লগআউট');
  logout.style.cssText='position:static;display:none;margin:18px auto 24px;padding:11px 20px;border:1px solid #dcebe1;background:#fff;color:#08734b;border-radius:12px;font:700 13px system-ui;box-shadow:0 4px 14px #123d2415;cursor:pointer';
  logout.addEventListener('click',async()=>{try{if(auth)await auth.signOut()}catch(_){};deactivateUserStorage();/* keep remembered email on this device for password-only next login */gate.hidden=false;gate.removeAttribute('aria-hidden');app.style.display='none';form.hidden=false;$('mmUser').hidden=false;$('mmPass').hidden=false;$('mmPass').value='';applyLoginMode();logout.style.display='none'});
