@@ -1514,7 +1514,7 @@ function deleteStaff(id){if(!confirm('কর্মী মুছবেন? পু
    const mergedRates={...(remoteRateData.rates&&typeof remoteRateData.rates==='object'?remoteRateData.rates:{}),...(localRates&&typeof localRates==='object'?localRates:{})};
    db.marketRates=mergedRates;localStorage.setItem('pg2_marketRates',JSON.stringify(mergedRates));
    await ratesRef.set({rates:mergedRates,ownerUid:uid,updatedAt:new Date().toISOString()});if(!isCurrent())return;
-   if(typeof render==='function')render();window.mmRefreshPurchaseLedger?.();window.mmRefreshSalesSheet?.();window.mmRefreshRecentSales?.();window.mmRefreshFifo?.();
+   if(typeof render==='function')render();window.mmRefreshPurchaseLedger?.();/* বিক্রয় শিট রিফ্রেশ করলে Next-এ সেভ হওয়া সারি DOM থেকে সরে যায়; শুধু সাম্প্রতিক তালিকা আপডেট হবে। */window.mmRefreshRecentSales?.();window.mmRefreshFifo?.();
    status('✓ ক্লাউড ব্যাকআপ সম্পন্ন · '+new Date().toLocaleTimeString('bn-BD',{hour:'2-digit',minute:'2-digit'}));
   }catch(e){
    if(isCurrent()){
