@@ -1526,6 +1526,9 @@ function deleteStaff(id){if(!confirm('কর্মী মুছবেন? পু
  }
  function scheduleSync(){clearTimeout(syncTimer);syncTimer=setTimeout(syncCloud,900)}
  window.mmScheduleCloudSync=scheduleSync;
+ // Keep offline edits queued locally and retry the full account sync when connectivity returns.
+ window.addEventListener('online',()=>{status('ইন্টারনেট ফিরে এসেছে · ক্লাউডে সিঙ্ক হচ্ছে…');scheduleSync()});
+ window.addEventListener('offline',()=>status('অফলাইন মোড · তথ্য ডিভাইসে সংরক্ষিত হচ্ছে'));
  // Awaitable, account-scoped write used by ledger Next actions. Uses the same
  // Firestore path and record IDs as the existing cloud sync (no schema reset).
  window.mmCloudSaveRecord=async function(kind,record){
@@ -2573,8 +2576,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const idx=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(idx>=0)db.sales[idx]=entry;else{db.sales=db.sales||[];db.sales.unshift(entry);}
   persist();saveDraft();
   const nextBtn=tr.querySelector('.sales-next-row');if(nextBtn)nextBtn.textContent='সংরক্ষণ…';
-  try{if(typeof window.mmCloudSaveRecord!=='function')throw new Error('Firestore সংযোগ প্রস্তুত নয়');await window.mmCloudSaveRecord('sales',entry);if(nextBtn)nextBtn.textContent='সংরক্ষিত';tr.dataset.saveFailed='0';renderRecentSales();return true;}
-  catch(err){console.error('Sales cloud save failed; keeping local record and scheduling sync',err);entry.cloudPending=true;const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;persist();window.mmScheduleCloudSync?.();if(nextBtn)nextBtn.textContent='ডিভাইসে সেভ';tr.dataset.saveFailed='1';renderRecentSales();return true;}
+  if(!navigator.onLine){entry.cloudPending=true;const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;persist();if(nextBtn)nextBtn.textContent='অফলাইনে সেভ';tr.dataset.saveFailed='1';renderRecentSales();alert('ইন্টারনেট সংযোগ নেই। বিক্রয়ের তথ্য এই ডিভাইসে সংরক্ষিত হয়েছে। ইন্টারনেট ফিরলে স্বয়ংক্রিয়ভাবে ক্লাউডে পাঠানো হবে।');return true;}
+  try{if(typeof window.mmCloudSaveRecord!=='function')throw new Error('ক্লাউড সংযোগ প্রস্তুত নয়');await window.mmCloudSaveRecord('sales',entry);entry.cloudPending=false;const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;persist();if(nextBtn)nextBtn.textContent='সংরক্ষিত';tr.dataset.saveFailed='0';renderRecentSales();return true;}
+  catch(err){console.error('Sales cloud save failed; keeping local record and scheduling sync',err);entry.cloudPending=true;const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;persist();window.mmScheduleCloudSync?.();if(nextBtn)nextBtn.textContent='ডিভাইসে সেভ';tr.dataset.saveFailed='1';renderRecentSales();alert('ক্লাউডে সংরক্ষণ ব্যর্থ হয়েছে। তবে তথ্য এই ডিভাইসে সংরক্ষিত আছে।\n\nসমস্যা: '+(err?.message||'অজানা ত্রুটি')+'\n\nইন্টারনেট/ক্লাউড সংযোগ ঠিক হলে আবার স্বয়ংক্রিয়ভাবে সিঙ্ক হবে।');return true;}
  }
  const recentSalesHost=document.createElement('div');recentSalesHost.className='panel';recentSalesHost.id='mmRecentSalesPanel';recentSalesHost.innerHTML='<h3>সাম্প্রতিক বিক্রয়</h3><div id="mmRecentSalesList"><div class="empty">বিক্রয়ের তথ্য লোড হচ্ছে…</div></div>';
  const salesFormNode=$('salesForm');if(salesFormNode?.parentElement)salesFormNode.parentElement.insertAdjacentElement('afterend',recentSalesHost);
@@ -2594,7 +2598,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    if(isChicken()){const w=tr.querySelector('.row-weight');if(w){w.value=x.weight??'';if(x.weight)tr.dataset.weightLocked='1';}}setRowLocked(tr,true);
   });
   try{
-   const draft=JSON.parse(localStorage.getItem(draftKey())||JSON.stringify((db.salesDrafts||[]).find(x=>x.id===draftKey())?.rows||[]));
+   const localDraft=(()=>{try{return JSON.parse(localStorage.getItem(draftKey())||'[]')}catch(_){return []}})();
+   const cloudDraft=(db.salesDrafts||[]).find(x=>x.id===draftKey())?.rows||[];
+   const draft=Array.isArray(localDraft)&&localDraft.length?localDraft:cloudDraft;
    if(Array.isArray(draft)){
     const pending=draft.filter(x=>!x.date||x.date===date);
     pending.forEach((x,i)=>{
