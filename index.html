@@ -1570,10 +1570,25 @@ function deleteStaff(id){if(!confirm('কর্মী মুছবেন? পু
   catch(e){say(e.code==='auth/email-already-in-use'?'এই ইমেইলে অ্যাকাউন্ট আছে। লগইন করুন।':e.message||'অ্যাকাউন্ট তৈরি করা যায়নি।')}
  });
  $('mmForgot').addEventListener('click',async()=>{
-  const email=remembered()||$('mmUser').value.trim().toLowerCase();
-  if(!email){say('পাসওয়ার্ড রিসেট করতে ইমেইল লিখুন।');return}
-  if(!auth){say('পাসওয়ার্ড রিসেট করতে ইন্টারনেট প্রয়োজন।');return}
-  try{await auth.sendPasswordResetEmail(email);say('পাসওয়ার্ড রিসেটের লিংক ইমেইলে পাঠানো হয়েছে।')}catch(e){say(e.message||'রিসেট ইমেইল পাঠানো যায়নি।')}
+  const entered=window.prompt('যে Gmail দিয়ে অ্যাকাউন্ট খুলেছেন, সেই ইমেইল ঠিকানাটি লিখুন:',$('mmUser').value.trim()||remembered()||'');
+  if(entered===null)return;
+  const email=entered.trim().toLowerCase();
+  if(!email){say('Gmail/ইমেইল ঠিকানা লিখুন।');return}
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)){say('সঠিক Gmail/ইমেইল ঠিকানা লিখুন।');return}
+  if(!auth||!navigator.onLine){say('পাসওয়ার্ড রিসেট ইমেইল পাঠাতে ইন্টারনেট সংযোগ প্রয়োজন।');return}
+  try{
+   await auth.sendPasswordResetEmail(email);
+   $('mmUser').value=email;
+   say('পাসওয়ার্ড পরিবর্তনের নিরাপদ লিংক আপনার Gmail-এ পাঠানো হয়েছে। Gmail-এর Inbox বা Spam ফোল্ডার দেখুন।');
+  }catch(e){
+   const messages={
+    'auth/user-not-found':'এই ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি।',
+    'auth/invalid-email':'ইমেইল ঠিকানাটি সঠিক নয়।',
+    'auth/too-many-requests':'অনেকবার চেষ্টা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।',
+    'auth/network-request-failed':'ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'
+   };
+   say(messages[e.code]||'রিসেট ইমেইল পাঠানো যায়নি। Firebase Authentication-এর Email/Password সেটিংস ও Authorized domains পরীক্ষা করুন।');
+  }
  });
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(loginBusy)return;loginBusy=true;
