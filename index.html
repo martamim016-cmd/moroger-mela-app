@@ -2554,8 +2554,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   if(wEl)wEl.textContent=w.toLocaleString('bn-BD',{maximumFractionDigits:3});
   if(aEl)aEl.textContent=money(a);
  }
+ const salesSavePromises=new WeakMap();
  async function saveSalesRow(tr){
-  if(tr.dataset.salesSavePromise)return tr.dataset.salesSavePromise;
+  if(salesSavePromises.has(tr))return salesSavePromises.get(tr);
   const work=(async()=>{
    if(!currentCategory||!rowComplete(tr))throw new Error('বিক্রয়ের সারির তথ্য সম্পূর্ণ করুন');
    window.mmSalesWriteCount=(window.mmSalesWriteCount||0)+1;
@@ -2588,8 +2589,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     if(window.mmSalesWriteCount===0){if(window.mmScheduleCloudSync)window.mmScheduleCloudSync();}
    }
   })();
-  tr.dataset.salesSavePromise=work;
-  try{return await work;}finally{delete tr.dataset.salesSavePromise;}
+  salesSavePromises.set(tr,work);
+  try{return await work;}finally{salesSavePromises.delete(tr);}
  }
  const recentSalesHost=document.createElement('div');recentSalesHost.className='panel';recentSalesHost.id='mmRecentSalesPanel';recentSalesHost.innerHTML='<h3>সাম্প্রতিক বিক্রয়</h3><div id="mmRecentSalesList"><div class="empty">বিক্রয়ের তথ্য লোড হচ্ছে…</div></div>';
  const salesFormNode=$('salesForm');if(salesFormNode?.parentElement)salesFormNode.parentElement.insertAdjacentElement('afterend',recentSalesHost);
