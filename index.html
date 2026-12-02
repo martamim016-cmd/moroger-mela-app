@@ -3317,7 +3317,94 @@ window.openPrivacyPolicy=function(){
 #salesInputSheet thead th.col-next,#salesInputSheet thead th.col-lock,#salesInputSheet thead th.col-delete,#salesInputSheet tbody td:has(.sales-next-row),#salesInputSheet tbody td:has(.sales-lock-toggle),#salesInputSheet tbody td:has(.sales-delete-row){display:table-cell!important}
 @media(max-width:650px){#salesInputSheet{min-width:940px}}
 </style>
-</body>
+<script id="mm-report-fifo-final-fix">
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const num=v=>{let z=String(v??'').trim().replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/,/g,'');let n=Number(z);return Number.isFinite(n)?n:0};
+ const money=v=>'৳'+Number(v||0).toLocaleString('bn-BD',{maximumFractionDigits:2});
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function iso(v){
+  let s=String(v||'').trim();let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+  m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);if(m)return m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');
+  return '';
+ }
+ function dbx(){return db}
+ function catOf(x){return x.animalCategory||x.category||'মুরগি'}
+ function breedOf(x){return x.item||x.breed||x.name||catOf(x)}
+ function isBird(x){return !!x&&(x.type==='পাখি'||!!x.animalCategory||!!x.category)}
+ function filter(){
+  return {cat:$('mmReportCategory')?.value||'সব',breed:$('mmReportBreed')?.value||'সব',start:iso($('mmReportStart')?.value),end:iso($('mmReportEnd')?.value)};
+ }
+ function matches(x,f){let d=iso(x.date);return isBird(x)&&(f.cat==='সব'||catOf(x)===f.cat)&&(f.breed==='সব'||breedOf(x)===f.breed)&&(!f.start||(d&&d>=f.start))&&(!f.end||(d&&d<=f.end))}
+ function fifo(){
+  const events=[];
+  (db.purchases||[]).filter(isBird).forEach(x=>events.push({kind:'buy',x}));
+  (db.sales||[]).filter(isBird).forEach(x=>events.push({kind:'sell',x}));
+  events.sort((a,b)=>{let d=(iso(a.x.date)||'0000-00-00').localeCompare(iso(b.x.date)||'0000-00-00');if(d)return d;d=String(a.x.time||'').localeCompare(String(b.x.time||''));if(d)return d;return a.kind===b.kind?0:(a.kind==='buy'?-1:1)});
+  const pools=new Map(),out={};
+  for(const ev of events){
+   const x=ev.x,k=catOf(x)+'|'+breedOf(x);
+   if(ev.kind==='buy'){
+    if(!pools.has(k))pools.set(k,[]);
+    let chicken=catOf(x)==='মুরগি',qty=Math.max(0,num(x.qty)),weight=Math.max(0,num(x.weight));
+    let rate=num(x.rate)||((num(x.amount)>0)?num(x.amount)/(chicken?(weight||1):(qty||1)):0);
+    pools.get(k).push({qty,weight,rate,remQty:qty,remWeight:weight});
+   }else{
+    let chicken=catOf(x)==='মুরগি',qty=Math.max(0,num(x.qty)),weight=Math.max(0,num(x.weight)),need=qty,needW=chicken?weight:0,cost=0;
+    const pool=pools.get(k)||[];
+    for(const b of pool){if(need<=0)break;if(b.remQty<=0)continue;let take=Math.min(need,b.remQty),w=chicken&&qty>0?weight*(take/qty):0;w=chicken?Math.min(w,b.remWeight):0;cost+=chicken?w*b.rate:take*b.rate;b.remQty-=take;need-=take;if(chicken){b.remWeight-=w;needW-=w}}
+    let complete=qty>0&&(!chicken||weight>0)&&need<0.000001&&needW<0.000001,profit=complete?num(x.amount)-cost:null;
+    out[String(x.id||x.createdAt||iso(x.date)+'|'+k)]={id:x.id,date:iso(x.date),category:catOf(x),breed:breedOf(x),qty,weight,sales:num(x.amount),cost,gain:complete&&profit>0?profit:0,loss:complete&&profit<0?Math.abs(profit):0,profit,complete,shortQty:Math.max(0,need),shortWeight:Math.max(0,needW)};
+   }
+  }
+  return out;
+ }
+ function exportXls(title,headers,rows,filename){
+  const table='<table border="1"><thead><tr>'+headers.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(v=>'<td>'+esc(v===null?'':v)+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  const html='<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial,sans-serif}table{border-collapse:collapse}th{background:#176b4d;color:white;font-weight:bold}td,th{border:1px solid #999;padding:6px}</style></head><body><h2>'+esc(title)+'</h2><p>মোরগের মেলা · FIFO রিপোর্ট</p>'+table+'</body></html>';
+  const blob=new Blob(['\ufeff',html],{type:'application/vnd.ms-excel;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename.replace(/\.xlsx?$/i,'.xls');document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2500);
+ }
+ function refresh(){
+  const host=$('mmDailyProfitContent');if(!host)return;
+  const f=filter(),L=fifo(),days=new Map(),breeds=new Map(),species=new Map();
+  const day=d=>{let k=d||'তারিখ নেই';if(!days.has(k))days.set(k,{date:k,sales:0,cost:0,gain:0,loss:0,short:0});return days.get(k)};
+  (db.sales||[]).filter(x=>matches(x,f)).forEach(x=>{
+   let k=String(x.id||x.createdAt||iso(x.date)+'|'+catOf(x)+'|'+breedOf(x)),r=L[k]||{complete:false,cost:0,gain:0,loss:0},d=iso(x.date)||String(x.date||'তারিখ নেই'),c=catOf(x),b=breedOf(x),key=c+'|'+b,z=day(d);
+   z.sales+=num(x.amount);z.cost+=num(r.cost);if(r.complete){z.gain+=num(r.gain);z.loss+=num(r.loss)}else z.short++;
+   if(!breeds.has(key))breeds.set(key,{cat:c,breed:b,qty:0,sales:0,cost:0,gain:0,loss:0,short:0});
+   let q=breeds.get(key);q.qty+=num(x.qty);q.sales+=num(x.amount);q.cost+=num(r.cost);if(r.complete){q.gain+=num(r.gain);q.loss+=num(r.loss)}else q.short++;
+   if(!species.has(c))species.set(c,{cat:c,qty:0,sales:0,cost:0,gain:0,loss:0,short:0});
+   let v=species.get(c);v.qty+=num(x.qty);v.sales+=num(x.amount);v.cost+=num(r.cost);if(r.complete){v.gain+=num(r.gain);v.loss+=num(r.loss)}else v.short++;
+  });
+  const ds=[...days.values()].sort((a,b)=>a.date.localeCompare(b.date)),tot=ds.reduce((a,x)=>{['sales','cost','gain','loss','short'].forEach(k=>a[k]+=x[k]);return a},{sales:0,cost:0,gain:0,loss:0,short:0}),net=tot.gain-tot.loss;
+  const daily=ds.map(x=>'<tr><td>'+esc(x.date)+'</td><td>'+money(x.sales)+'</td><td>'+money(x.cost)+'</td><td>'+money(x.gain)+'</td><td>'+money(x.loss)+'</td><td>'+money(x.gain-x.loss)+'</td><td>'+x.short+'</td></tr>').join('');
+  const sp=[...species.values()].map(x=>'<tr><td>'+esc(x.cat)+'</td><td>'+x.qty+'</td><td>'+money(x.sales)+'</td><td>'+money(x.cost)+'</td><td>'+money(x.gain)+'</td><td>'+money(x.loss)+'</td><td>'+x.short+'</td></tr>').join('');
+  const br=[...breeds.values()].map(x=>'<tr><td>'+esc(x.cat)+'</td><td>'+esc(x.breed)+'</td><td>'+x.qty+'</td><td>'+money(x.sales)+'</td><td>'+money(x.cost)+'</td><td>'+money(x.gain)+'</td><td>'+money(x.loss)+'</td><td>'+x.short+'</td></tr>').join('');
+  host.innerHTML='<div class="mm-fifo-kpis"><div><small>মোট বিক্রয়</small><b>'+money(tot.sales)+'</b></div><div><small>FIFO ক্রয়মূল্য</small><b>'+money(tot.cost)+'</b></div><div><small>মোট লাভ</small><b class="mm-profit">'+money(tot.gain)+'</b></div><div><small>মোট লস</small><b class="mm-loss">'+money(tot.loss)+'</b></div><div><small>নিট লাভ / ক্ষতি</small><b class="'+(net>=0?'mm-profit':'mm-loss')+'">'+money(net)+'</b></div><div><small>স্টক ঘাটতিযুক্ত বিক্রয়</small><b>'+tot.short+' টি</b></div></div>'+
+  '<h4>প্রতিদিনের লাভ-ক্ষতি</h4><div class="tablewrap"><table class="mm-fifo-table"><thead><tr><th>তারিখ</th><th>বিক্রয়</th><th>FIFO খরচ</th><th>লাভ</th><th>লস</th><th>নিট ফলাফল</th><th>অসম্পূর্ণ</th></tr></thead><tbody>'+(daily||'<tr><td colspan="7">এই তারিখে বিক্রয়ের তথ্য নেই। তারিখের ফিল্টার সরিয়ে সব তারিখ দেখুন।</td></tr>')+'</tbody></table></div>'+
+  '<h4>পোল্ট্রির ধরন অনুযায়ী</h4><div class="tablewrap"><table class="mm-fifo-table"><thead><tr><th>ধরন</th><th>সংখ্যা</th><th>বিক্রয়</th><th>FIFO খরচ</th><th>লাভ</th><th>লস</th><th>অসম্পূর্ণ</th></tr></thead><tbody>'+(sp||'<tr><td colspan="7">তথ্য নেই</td></tr>')+'</tbody></table></div>'+
+  '<h4>জাতভিত্তিক</h4><div class="tablewrap"><table class="mm-fifo-table"><thead><tr><th>ধরন</th><th>জাত</th><th>সংখ্যা</th><th>বিক্রয়</th><th>FIFO খরচ</th><th>লাভ</th><th>লস</th><th>অসম্পূর্ণ</th></tr></thead><tbody>'+(br||'<tr><td colspan="8">তথ্য নেই</td></tr>')+'</tbody></table></div>';
+ }
+ function exportFifo(){
+  const f=filter(),L=fifo(),list=(db.sales||[]).filter(x=>matches(x,f)).sort((a,b)=>(iso(a.date)||'').localeCompare(iso(b.date)||''));
+  const h=['তারিখ','পোল্ট্রির ধরন','জাত','বিক্রয় সংখ্যা','ওজন (কেজি)','দর','মোট বিক্রয় (৳)','FIFO ক্রয়মূল্য (৳)','লাভ (৳)','লস (৳)','হিসাবের অবস্থা'];
+  const rows=list.map(x=>{let k=String(x.id||x.createdAt||iso(x.date)+'|'+catOf(x)+'|'+breedOf(x)),r=L[k]||{complete:false,cost:0,gain:0,loss:0};return [iso(x.date)||x.date||'',catOf(x),breedOf(x),num(x.qty),num(x.weight)||'',num(x.rate),num(x.amount),num(r.cost),r.complete?num(r.gain):'',r.complete?num(r.loss):'',r.complete?'সম্পূর্ণ':'স্টক ঘাটতি / অসম্পূর্ণ']});
+  if(!rows.length)rows.push(['—','—','নির্বাচিত ফিল্টারে বিক্রয়ের তথ্য পাওয়া যায়নি',0,'','','','','','','তথ্য নেই']);
+  exportXls('মোরগের মেলা — FIFO বিক্রয় ও লাভ-ক্ষতি রিপোর্ট',h,rows,'Moroger-Mela-FIFO-Profit-Loss.xls');
+ }
+ function init(){
+  if(!$('mmReportCategory'))return;
+  if(!$('mmDailyProfitLoss'))$('mmFifoSummary')?.closest('.panel')?.insertAdjacentHTML('afterend','<div class="panel" id="mmDailyProfitLoss"><h3>প্রতিদিনের লাভ-ক্ষতি</h3><div id="mmDailyProfitContent"></div></div>');
+  ['mmReportCategory','mmReportBreed','mmReportStart','mmReportEnd'].forEach(id=>$(id)?.addEventListener('change',refresh));
+  window.mmFifoLedger=fifo;window.mmRefreshDailyProfitLoss=refresh;
+  // Window capture runs before the legacy document-level handler, preventing its empty XLSX export.
+  window.addEventListener('click',e=>{const b=e.target?.closest?.('#mmSalesExport');if(!b)return;e.preventDefault();e.stopImmediatePropagation();exportFifo()},true);
+  refresh();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script></body>
 </html>
 <script id="moroger-mela-stock-breedwise-final-fix">
 (function(){
