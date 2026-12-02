@@ -917,7 +917,7 @@ let v7StockCategory='মুরগি';
 const oldRenderV7=render;
 function stockTab(tab){renderV7Stock()}
 function filterStock(cat,el){v7StockCategory=cat;document.querySelectorAll('.stock-animal-grid .animal-choice').forEach(b=>b.classList.remove('selected'));el.classList.add('selected');renderV7Stock()}
-function derivedBirdStock(){let map={};db.purchases.filter(x=>(x.type==='পাখি'||!x.type)&&x.item).forEach(x=>{let key=(x.animalCategory||'মুরগি')+'||'+x.item;let a=map[key]||(map[key]={category:x.animalCategory||'মুরগি',item:x.item,buy:0,sold:0,adjust:0,buyAmount:0});a.buy+=Number(x.qty)||0;a.buyAmount+=Number(x.amount)||0});db.sales.filter(x=>x.type==='পাখি').forEach(x=>{let found=Object.values(map).find(a=>a.item===x.item);if(found)found.sold+=Number(x.qty)||0});db.stocklog.forEach(x=>{let found=Object.values(map).find(a=>a.item===x.item);if(found)found.adjust+=Number(x.qty)||0});return map}
+function derivedBirdStock(){let map={};const keyOf=(cat,item)=>String(cat||'মুরগি')+'||'+String(item||'');db.purchases.filter(x=>(x.type==='পাখি'||!x.type)&&x.item).forEach(x=>{let cat=x.animalCategory||'মুরগি',key=keyOf(cat,x.item),a=map[key]||(map[key]={category:cat,item:x.item,buy:0,sold:0,adjust:0,buyAmount:0});a.buy+=Number(x.qty)||0;a.buyAmount+=Number(x.amount)||0});db.sales.filter(x=>x.type==='পাখি'&&x.item).forEach(x=>{let cat=x.animalCategory||'মুরগি',a=map[keyOf(cat,x.item)];if(a)a.sold+=Number(x.qty)||0});db.stocklog.forEach(x=>{let cat=x.animalCategory||x.category||'মুরগি',a=map[keyOf(cat,x.item)];if(a)a.adjust+=Number(x.qty)||0});return map}
 function renderV7Stock(){let map=derivedBirdStock(),items=Object.values(map).filter(x=>x.category===v7StockCategory);$('stockHeading').textContent=v7StockCategory+' — জাতভিত্তিক স্টক';$('stockList').innerHTML=items.length?items.map(x=>{let remain=x.buy-x.sold+x.adjust,util=x.buy?Math.min(100,Math.max(0,x.sold/x.buy*100)):0,avg=x.buy?x.buyAmount/x.buy:0;return `<div class="stock-card"><div class="stock-card-head"><b>${escV7(x.item)}</b><span>${remain.toLocaleString('bn-BD')} অবশিষ্ট · ${util.toFixed(0)}%</span></div><div class="stock-track"><i style="width:${util}%"></i></div><div class="stock-meta"><span>ক্রয়: ${x.buy.toLocaleString('bn-BD')}</span><span>বিক্রয়: ${x.sold.toLocaleString('bn-BD')}</span><span>অবশিষ্ট: ${remain.toLocaleString('bn-BD')}</span><span>গড় ক্রয়মূল্য: ${moneyV7(avg)}</span></div>${remain<0?'<div class="stock-warning">সতর্কতা: বিক্রয়ের সংখ্যা ক্রয়ের চেয়ে বেশি হয়েছে। পুরোনো রেকর্ড যাচাই করুন।</div>':''}</div>`}).join(''):'<div class="empty">এই ক্যাটাগরিতে এখনো কোনো ক্রয় রেকর্ড নেই।</div>'}
 function escV7(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}function moneyV7(n){return '৳'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2})}
 function renderInventoryV7(){let map={};db.inventory.forEach(x=>{let a=map[x.item]||(map[x.item]={category:x.category,qty:0,unit:x.unit,buy:0});a.qty+=Number(x.qty)||0;a.buy+=Number(x.buyPrice)||0});db.inventorySales.forEach(x=>{if(map[x.item])map[x.item].qty-=Number(x.qty)||0});$('inventoryList').innerHTML=Object.keys(map).length?'<div class="tablewrap"><table><thead><tr><th>ক্যাটাগরি</th><th>পণ্য</th><th>বর্তমান স্টক</th><th>একক</th><th>গড় ক্রয়দর</th></tr></thead><tbody>'+Object.entries(map).map(([k,x])=>`<tr><td>${escV7(x.category)}</td><td>${escV7(k)}</td><td class="${x.qty<0?'stock-warning':'inventory-positive'}">${x.qty}</td><td>${escV7(x.unit)}</td><td>${moneyV7(x.qty?x.buy/Math.max(1,x.qty):0)}</td></tr>`).join('')+'</tbody></table></div>':'<div class="empty">এখনো কোনো মালামাল যোগ করা হয়নি।</div>';let sel=$('inventorySaleItem');if(sel)sel.innerHTML=Object.entries(map).filter(([k,x])=>x.qty>0).map(([k])=>`<option>${escV7(k)}</option>`).join('')||'<option value="">আগে পণ্য ক্রয় করুন</option>'}
@@ -2471,6 +2471,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   </div>
   <div class="sales-excel-bottom"><span id="salesExcelFormula">সারি সম্পূর্ণ হলে Enter চাপুন—তথ্য অটোমেটিক সেভ হবে।</span></div>`;
  const rowsHost=$('salesInputRows'), table=$('salesInputSheet');
+ const salesStockStatus=document.createElement('div');salesStockStatus.id='salesStockStatus';salesStockStatus.setAttribute('role','status');salesStockStatus.style.cssText='margin:10px 0;padding:11px 14px;border-radius:12px;font-weight:800;font-size:14px;display:block;background:#fff1f0;color:#b42318;border:1px solid #fecdca';if(table?.parentElement)table.parentElement.insertBefore(salesStockStatus,table);
  const isChicken=()=>currentCategory==='মুরগি';
  const noBreed=()=>currentCategory==='কোয়েল'||currentCategory==='কবুতর';
  const draftKey=()=> 'moroger_sales_sheet_draft_v4_'+(currentCategory||'none')+'_'+(currentBreed||'সব')+'_'+($('salesWorkDate')?.value||todayISO());
@@ -2481,7 +2482,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
 
  function setRowLocked(tr,locked){tr.dataset.rowLocked=locked?'1':'0';tr.dataset.manualEditing=locked?'0':'1';tr.querySelectorAll('.row-date,.row-qty,.row-rate').forEach(el=>{if(el)el.readOnly=!!locked;});const amount=tr.querySelector('.row-amount');if(amount)amount.readOnly=!!locked||!isChicken();const b=tr.querySelector('.sales-lock-toggle');if(b){b.textContent=locked?'সম্পাদনা':'লক';b.setAttribute('aria-label',locked?'সারি আনলক করে সম্পাদনা করুন':'সারি লক করুন');b.classList.toggle('is-locked',!!locked);}}
- function saveDraft(){ /* অসম্পূর্ণ বিক্রয় সারি ড্রাফট হিসেবে সংরক্ষণ করা হবে না। */ }
+ function saveDraft(){if(restoringDraft||!currentCategory)return;try{const data=[...rowsHost.querySelectorAll('.sales-input-row')].filter(tr=>rowHasData(tr)&&(!tr.dataset.saleId||!(db.sales||[]).some(x=>String(x.id)===String(tr.dataset.saleId)))).map(tr=>({id:tr.dataset.saleId||'',date:tr.querySelector('.row-date')?.value||'',breed:tr.querySelector('.row-breed')?.value||currentBreed||currentCategory,qty:tr.querySelector('.row-qty')?.value||'',weight:tr.querySelector('.row-weight')?.value||'',rate:tr.querySelector('.row-rate')?.value||'',amount:tr.querySelector('.row-amount')?.value||''}));const key=draftKey();if(data.length)localStorage.setItem(key,JSON.stringify(data));else localStorage.removeItem(key);}catch(e){console.warn('Sales draft save failed',e)}}
+ function salesStockAvailable(cat,item,old){const map=typeof derivedBirdStock==='function'?derivedBirdStock():{};let available=Object.values(map).filter(x=>x.category===cat&&x.item===item).reduce((n,x)=>n+(Number(x.buy)||0)-(Number(x.sold)||0)+(Number(x.adjust)||0),0);if(old&&old.type==='পাখি'&&old.animalCategory===cat&&old.item===item)available+=Number(old.qty)||0;return Math.max(0,available)}
+ function updateSalesStockStatus(tr){if(!salesStockStatus)return;const cat=currentCategory,item=(cat==='মুরগি'||cat==='হাঁস')?(currentBreed||tr?.querySelector('.row-breed')?.value||cat):cat;const available=salesStockAvailable(cat,item,null),requested=bnNum(tr?.querySelector('.row-qty')?.value);if(available<=0){salesStockStatus.textContent='আপনার স্টক নেই — এই জাতের কোনো অবশিষ্ট স্টক নেই।';salesStockStatus.style.cssText='margin:10px 0;padding:11px 14px;border-radius:12px;font-weight:800;font-size:14px;display:block;background:#fff1f0;color:#b42318;border:1px solid #fecdca';}else if(requested>available){salesStockStatus.textContent='পর্যাপ্ত স্টক নেই — আপনার স্টক '+available.toLocaleString('bn-BD')+' টি, বিক্রি দিতে চেয়েছেন '+requested.toLocaleString('bn-BD')+' টি।';salesStockStatus.style.cssText='margin:10px 0;padding:11px 14px;border-radius:12px;font-weight:800;font-size:14px;display:block;background:#fff1f0;color:#b42318;border:1px solid #fecdca';}else{salesStockStatus.textContent='স্টক আছে — অবশিষ্ট '+available.toLocaleString('bn-BD')+' টি';salesStockStatus.style.cssText='margin:10px 0;padding:11px 14px;border-radius:12px;font-weight:800;font-size:14px;display:block;background:#ecfdf3;color:#067647;border:1px solid #abefc6';}}
  function addRows(count=1){
   const start=rowsHost.children.length;
   for(let n=0;n<count;n++){
@@ -2569,19 +2572,18 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const id=tr.dataset.saleId||(tr.dataset.saleId='SAL-'+Date.now()+'-'+Math.random().toString(36).slice(2,9));
     const old=(db.sales||[]).find(x=>String(x.id)===String(id)),now=new Date();
     // Prevent saving a sale that exceeds available stock; restore this row's old quantity when editing.
-    const stockMap=typeof derivedBirdStock==='function'?derivedBirdStock():{};
-    const available=Object.values(stockMap).filter(x=>x.category===currentCategory&&x.item===item).reduce((n,x)=>n+(Number(x.buy)||0)-(Number(x.sold)||0)+(Number(x.adjust)||0),0)+(old&&old.type==='পাখি'&&old.animalCategory===currentCategory&&old.item===item?(Number(old.qty)||0):0);
-    if(qty>available){alert('পর্যাপ্ত স্টক নেই। বর্তমান অবশিষ্ট স্টক: '+Math.max(0,available).toLocaleString('bn-BD')+' টি');throw new Error('পর্যাপ্ত স্টক নেই');}
+    const available=salesStockAvailable(currentCategory,item,old);
+    if(qty>available){updateSalesStockStatus(tr);throw new Error(available<=0?'আপনার স্টক নেই। আগে ক্রয় এন্ট্রি করুন।':'পর্যাপ্ত স্টক নেই। বর্তমান স্টক: '+available.toLocaleString('bn-BD')+' টি');}
     const entry={...(old||{}),id,type:'পাখি',animalCategory:currentCategory,item,qty,weight,rate,amount,date,time:now.toTimeString().slice(0,8),createdAt:old?.createdAt||now.toISOString(),updatedAt:now.toISOString(),savedAt:old?.savedAt||now.getTime(),cloudPending:true,historicalEntry:date<todayISO()};
     const idx=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(idx>=0)db.sales[idx]=entry;else{db.sales=db.sales||[];db.sales.unshift(entry);}
-    persist();const nextBtn=tr.querySelector('.sales-next-row');if(nextBtn)nextBtn.textContent='সংরক্ষণ…';
+    persist();saveDraft();const nextBtn=tr.querySelector('.sales-next-row');if(nextBtn)nextBtn.textContent='সংরক্ষণ…';
     if(!navigator.onLine){if(nextBtn)nextBtn.textContent='ডিভাইসে সেভ';tr.dataset.saveFailed='1';renderRecentSales();alert('ইন্টারনেট নেই। বিক্রয়ের তথ্য এই ডিভাইসে রাখা হয়েছে; ক্লাউডে এখনো সেভ হয়নি।');return true;}
     try{
      if(typeof window.mmCloudSaveRecord!=='function')throw new Error('ক্লাউড সংযোগ প্রস্তুত নয়');
      await window.mmCloudSaveRecord('sales',entry);
      entry.cloudPending=false;entry.updatedAt=new Date().toISOString();
      const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;
-     persist();if(nextBtn)nextBtn.textContent='সংরক্ষিত';tr.dataset.saveFailed='0';renderRecentSales();return true;
+     persist();saveDraft();if(nextBtn)nextBtn.textContent='সংরক্ষিত';tr.dataset.saveFailed='0';renderRecentSales();updateSalesStockStatus();return true;
     }catch(err){
      console.error('Sales cloud save failed; local record retained',err);
      const savedIndex=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(savedIndex>=0)db.sales[savedIndex]=entry;
@@ -2614,10 +2616,11 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    tr.querySelector('.row-amount').value=x.amount??'';
    if(isChicken()){const w=tr.querySelector('.row-weight');if(w){w.value=x.weight??'';if(x.weight)tr.dataset.weightLocked='1';}}setRowLocked(tr,true);
   });
-  // অসম্পূর্ণ সারি আর পুনরুদ্ধার করা হয় না; কেবল সম্পূর্ণ সেভ হওয়া বিক্রয় দেখানো হয়।
   if(list.length>0)addRows(1);
+  let draft=[];try{const saved=JSON.parse(localStorage.getItem(draftKey())||'[]');if(Array.isArray(saved))draft=saved;}catch(e){}
+  if(draft.length){while(rowsHost.children.length<list.length+draft.length)addRows(1);draft.forEach((x,i)=>{const tr=rowsHost.children[list.length+i];if(!tr)return;tr.dataset.saleId=x.id||'';tr.querySelector('.row-date').value=x.date||date;tr.querySelector('.row-breed').value=x.breed||currentBreed||currentCategory;tr.querySelector('.row-qty').value=x.qty||'';tr.querySelector('.row-rate').value=x.rate||'';tr.querySelector('.row-amount').value=x.amount||'';const w=tr.querySelector('.row-weight');if(w){w.value=x.weight||'';if(x.weight)tr.dataset.weightLocked='1';}});}
   rowsHost.querySelectorAll('.sales-input-row').forEach(calcRow);
-  restoringDraft=false;renderTotals();
+  restoringDraft=false;renderTotals();updateSalesStockStatus(rowsHost.querySelector('.sales-input-row:not([data-row-locked="1"])'));
  }
  async function focusNextRow(tr){
   if(advanceLock)return;
@@ -2625,28 +2628,28 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   advanceLock=true;const b=tr.querySelector('.sales-next-row');if(b)b.disabled=true;
   try{await saveSalesRow(tr);setRowLocked(tr,true);let next=tr.nextElementSibling;if(!next){addRows(1);next=tr.nextElementSibling;}
    if(next){const d=tr.querySelector('.row-date')?.value||$('salesWorkDate').value||todayISO();const df=next.querySelector('.row-date');if(df&&!df.value)df.value=d;next.querySelector('.row-qty')?.focus({preventScroll:true});next.scrollIntoView({behavior:'smooth',block:'nearest'});}
-  }catch(err){alert('Firestore-এ সংরক্ষণ ব্যর্থ হয়েছে। Retry চাপুন। '+(err.message||''));}finally{if(b)b.disabled=false;advanceLock=false;}
+  }catch(err){alert(err?.message||'বিক্রয় সংরক্ষণ হয়নি। আবার চেষ্টা করুন।');}finally{if(b)b.disabled=false;advanceLock=false;}
  }
  form.addEventListener('input',e=>{
   const tr=e.target.closest('.sales-input-row');if(!tr)return;
   if(e.target.classList.contains('row-amount')&&isChicken()&&!e.target.value.trim()){const w=tr.querySelector('.row-weight');if(w)w.value='';tr.dataset.weightLocked='';}
-  calcRow(tr);renderTotals();saveDraft();
+  calcRow(tr);renderTotals();saveDraft();updateSalesStockStatus(tr);
  });
  form.addEventListener('click',e=>{const d=e.target.closest('.row-date');if(d){try{if(typeof d.showPicker==='function')d.showPicker();}catch(err){d.focus();}}});
  form.addEventListener('change',e=>{
   const tr=e.target.closest('.sales-input-row');if(!tr)return;
   if(e.target.classList.contains('row-date')&&tr===rowsHost.firstElementChild)$('salesWorkDate').value=e.target.value||todayISO();
   if(e.target.classList.contains('row-amount')&&isChicken()){const w=tr.querySelector('.row-weight');if(w&&bnNum(w.value)>0)tr.dataset.weightLocked='1';}
-  calcRow(tr);renderTotals();saveDraft();
+  calcRow(tr);renderTotals();saveDraft();updateSalesStockStatus(tr);
  });
  // ফোকাস বদলালে স্বয়ংক্রিয় দ্বিতীয় সেভ নয়; Next বা লক চাপলেই সেভ হবে।
- form.addEventListener('click',e=>{const del=e.target.closest('.sales-delete-row');if(del){deleteSalesRow(del.closest('.sales-input-row'));return;}const lock=e.target.closest('.sales-lock-toggle');if(lock){const tr=lock.closest('.sales-input-row');if(tr.dataset.rowLocked==='1'){setRowLocked(tr,false);tr.querySelector('.row-qty')?.focus();}else if(rowComplete(tr)){saveSalesRow(tr).then(()=>setRowLocked(tr,true)).catch(err=>alert('Firestore-এ সংরক্ষণ হয়নি। Retry করুন। '+(err.message||'')));}else alert('সারি লক করার আগে তথ্য সম্পূর্ণ করুন।');return;}const b=e.target.closest('.sales-next-row');if(b){const tr=b.closest('.sales-input-row');if(tr)focusNextRow(tr);}});
+ form.addEventListener('click',e=>{const del=e.target.closest('.sales-delete-row');if(del){deleteSalesRow(del.closest('.sales-input-row'));return;}const lock=e.target.closest('.sales-lock-toggle');if(lock){const tr=lock.closest('.sales-input-row');if(tr.dataset.rowLocked==='1'){setRowLocked(tr,false);tr.querySelector('.row-qty')?.focus();}else if(rowComplete(tr)){saveSalesRow(tr).then(()=>{setRowLocked(tr,true);saveDraft();}).catch(err=>alert(err?.message||'বিক্রয় সংরক্ষণ হয়নি। আবার চেষ্টা করুন।'));}else alert('সারি লক করার আগে তথ্য সম্পূর্ণ করুন।');return;}const b=e.target.closest('.sales-next-row');if(b){const tr=b.closest('.sales-input-row');if(tr)focusNextRow(tr);}});
  form.addEventListener('keydown',e=>{
   if(e.key!=='Enter')return;const tr=e.target.closest('.sales-input-row');if(!tr)return;
   e.preventDefault();const fields=[...tr.querySelectorAll('input:not([readonly]),select')],i=fields.indexOf(e.target);
   if(i>=0&&i<fields.length-1)fields[i+1].focus();else focusNextRow(tr);
  });
- form.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();const tr=e.submitter?.closest('.sales-input-row');if(tr&&rowComplete(tr))saveSalesRow(tr);},true);
+ form.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();const tr=e.submitter?.closest('.sales-input-row');if(tr&&rowComplete(tr))saveSalesRow(tr).catch(err=>alert(err?.message||'বিক্রয় সংরক্ষণ হয়নি। আবার চেষ্টা করুন।'));},true);
  $('salesAddRows').addEventListener('click',()=>addRows(1));
  $('salesExportExcel').addEventListener('click',()=>{
   const exportDate=$('salesWorkDate').value;
