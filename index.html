@@ -3240,7 +3240,67 @@ window.openPrivacyPolicy=function(){
  if(!popup){alert('Privacy Policy খুলতে ব্রাউজারের pop-up অনুমতি দিন।');return;}
  const doc='<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>Privacy Policy · Moroger Mela</title><style>'+
  '*,*::before,*::after{box-sizing:border-box}body{margin:0;background:#f4f8f5;color:#23382d;font-family:system-ui,-apple-system,"Noto Sans Bengali",sans-serif;line-height:1.75}.privacy-standalone{max-width:900px;margin:28px auto;padding:0 18px 40px}.privacy-standalone h2{color:#08734b;font-size:25px;margin:0 0 18px}.privacy-standalone h3{color:#146b49;font-size:17px;margin:22px 0 7px}.privacy-standalone p{font-size:15px;margin:8px 0}.privacy-standalone .panel{background:#fff;border:1px solid #e0ebe4;border-radius:16px;padding:22px;box-shadow:0 5px 22px #123d2409}.mm-svg-icon{width:1.2em;height:1.2em;vertical-align:-.2em;display:inline-block} @media(max-width:600px){.privacy-standalone{margin:14px auto;padding:0 12px 28px}.privacy-standalone .panel{padding:16px}.privacy-standalone h2{font-size:21px}}'+
- '</style></head><body>'+page.outerHTML+'</body></html>';
+ '</style></head><body>'+page.outerHTML+'<script id="mm-daily-report-and-fifo-export-fix">
+(function(){
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const n=v=>{const z=String(v??'').trim().replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)).replace(/,/g,'');const x=Number(z);return Number.isFinite(x)?x:0};
+ const money=v=>'৳'+Number(v||0).toLocaleString('bn-BD',{maximumFractionDigits:2});
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ function data(){try{return db}catch(_){return window.db||{}}}
+ function ledger(){try{return typeof window.mmFifoLedger==='function'?window.mmFifoLedger():{}}catch(e){return {}}}
+ function addPanel(){const p=$('mmFifoSummary')?.closest('.panel');if(p&&!$('mmDailyProfitLoss'))p.insertAdjacentHTML('afterend','<div class="panel" id="mmDailyProfitLoss"><h3>প্রতিদিনের লাভ-ক্ষতি</h3><p class="muted">তারিখ, পোল্ট্রির ধরন ও জাত অনুযায়ী লাভ-ক্ষতি এবং সব মিলিয়ে মোট হিসাব।</p><div id="mmDailyProfitContent"></div></div>')}
+ function refresh(){
+  addPanel();const host=$('mmDailyProfitContent');if(!host)return;
+  const d=data(),L=ledger(),cat=$('mmReportCategory')?.value||'সব',breed=$('mmReportBreed')?.value||'সব',start=$('mmReportStart')?.value||'',end=$('mmReportEnd')?.value||'';
+  const bird=x=>!!(x&&(x.type==='পাখি'||x.animalCategory));
+  const inRange=x=>(!start||(x.date||'')>=start)&&(!end||(x.date||'')<=end);
+  const match=x=>bird(x)&&(cat==='সব'||(x.animalCategory||'মুরগি')===cat)&&(breed==='সব'||(x.item||x.animalCategory||'মুরগি')===breed)&&inRange(x);
+  const days=new Map(),breeds=new Map(),species=new Map();
+  function day(date){const k=date||'তারিখ নেই';if(!days.has(k))days.set(k,{date:k,sales:0,cost:0,gain:0,loss:0,short:0,income:0,expense:0});return days.get(k)}
+  (d.sales||[]).filter(match).forEach(x=>{
+   const r=L[String(x.id)]||{complete:false,cost:0,gain:0,loss:0},c=x.animalCategory||'মুরগি',b=x.item||c,k=c+'|'+b,z=day(x.date);
+   z.sales+=n(x.amount);z.cost+=n(r.cost);if(r.complete){z.gain+=n(r.gain);z.loss+=n(r.loss)}else z.short++;
+   if(!breeds.has(k))breeds.set(k,{cat:c,breed:b,qty:0,sales:0,cost:0,gain:0,loss:0,short:0});
+   const q=breeds.get(k);q.qty+=n(x.qty);q.sales+=n(x.amount);q.cost+=n(r.cost);if(r.complete){q.gain+=n(r.gain);q.loss+=n(r.loss)}else q.short++;
+   if(!species.has(c))species.set(c,{cat:c,qty:0,sales:0,cost:0,gain:0,loss:0,short:0});
+   const v=species.get(c);v.qty+=n(x.qty);v.sales+=n(x.amount);v.cost+=n(r.cost);if(r.complete){v.gain+=n(r.gain);v.loss+=n(r.loss)}else v.short++;
+  });
+  (d.others||[]).filter(inRange).forEach(x=>{const z=day(x.date);if(x.kind==='আয়')z.income+=n(x.amount);else if(x.kind==='খরচ')z.expense+=n(x.amount)});
+  (d.byproducts||[]).filter(inRange).forEach(x=>day(x.date).income+=n(x.amount));
+  (d.processing||[]).filter(inRange).forEach(x=>day(x.date).expense+=n(x.amount));
+  (d.salary||[]).filter(inRange).forEach(x=>day(x.date).expense+=n(x.amount));
+  const ds=[...days.values()].sort((a,b)=>a.date.localeCompare(b.date));
+  const total=ds.reduce((a,x)=>{['sales','cost','gain','loss','short','income','expense'].forEach(k=>a[k]+=x[k]);return a},{sales:0,cost:0,gain:0,loss:0,short:0,income:0,expense:0});
+  const net=total.gain-total.loss+total.income-total.expense;
+  let daily=ds.map(x=>'<tr><td>'+esc(x.date)+'</td><td>'+money(x.sales)+'</td><td>'+money(x.cost)+'</td><td class="mm-profit">'+money(x.gain)+'</td><td class="mm-loss">'+money(x.loss)+'</td><td>'+money(x.income)+'</td><td>'+money(x.expense)+'</td><td class="'+(x.gain-x.loss+x.income-x.expense>=0?'mm-profit':'mm-loss')+'">'+money(x.gain-x.loss+x.income-x.expense)+'</td><td>'+(x.short?x.short.toLocaleString('bn-BD')+'টি':'—')+'</td></tr>').join('');
+  let sp=[...species.values()].map(x=>'<tr><td>'+esc(x.cat)+'</td><td>'+x.qty.toLocaleString('bn-BD')+'</td><td>'+money(x.sales)+'</td><td>'+money(x.cost)+'</td><td class="mm-profit">'+money(x.gain)+'</td><td class="mm-loss">'+money(x.loss)+'</td><td>'+x.short+'টি</td></tr>').join('');
+  let br=[...breeds.values()].map(x=>'<tr><td>'+esc(x.cat)+'</td><td>'+esc(x.breed)+'</td><td>'+x.qty.toLocaleString('bn-BD')+'</td><td>'+money(x.sales)+'</td><td>'+money(x.cost)+'</td><td class="mm-profit">'+money(x.gain)+'</td><td class="mm-loss">'+money(x.loss)+'</td><td>'+x.short+'টি</td></tr>').join('');
+  host.innerHTML='<div class="mm-fifo-kpis"><div><small>FIFO মোট লাভ</small><b class="mm-profit">'+money(total.gain)+'</b></div><div><small>FIFO মোট লস</small><b class="mm-loss">'+money(total.loss)+'</b></div><div><small>অন্যান্য ও উপজাত আয়</small><b>'+money(total.income)+'</b></div><div><small>অন্যান্য খরচ ও বেতন</small><b>'+money(total.expense)+'</b></div><div><small>সর্বমোট নিট লাভ / ক্ষতি</small><b class="'+(net>=0?'mm-profit':'mm-loss')+'">'+money(net)+'</b></div><div><small>অসম্পূর্ণ FIFO বিক্রয়</small><b>'+total.short.toLocaleString('bn-BD')+' টি</b></div></div>'+
+  '<h4>দিনভিত্তিক হিসাব</h4><div class="tablewrap"><table class="mm-fifo-table"><thead><tr><th>তারিখ</th><th>বিক্রয়</th><th>FIFO খরচ</th><th>লাভ</th><th>লস</th><th>অন্যান্য আয়</th><th>অন্যান্য খরচ</th><th>নিট ফলাফল</th><th>অসম্পূর্ণ</th></tr></thead><tbody>'+(daily||'<tr><td colspan="9">নির্বাচিত সময়ে তথ্য নেই।</td></tr>')+'</tbody></table></div>'+
+  '<h4>পোল্ট্রির ধরনভিত্তিক সর্বমোট</h4><div class="tablewrap"><table class="mm-fifo-table"><thead><tr><th>ধরন</th><th>সংখ্যা</th><th>বিক্রয়</th><th>FIFO খরচ</th><th>লাভ</th><th>লস</th><th>অসম্পূর্ণ</th></tr></thead><tbody>'+(sp||'<tr><td colspan="7">তথ্য নেই</td></tr>')+'</tbody></table></div>'+
+  '<h4>জাতভিত্তিক সর্বমোট</h4><div class="tablewrap"><table class="mm-fifo-table"><thead><tr><th>ধরন</th><th>জাত</th><th>সংখ্যা</th><th>বিক্রয়</th><th>FIFO খরচ</th><th>লাভ</th><th>লস</th><th>অসম্পূর্ণ</th></tr></thead><tbody>'+(br||'<tr><td colspan="8">তথ্য নেই</td></tr>')+'</tbody></table></div><p class="mm-fifo-note">নিট ফলাফল = FIFO লাভ − FIFO লস + অন্যান্য/উপজাত আয় − অন্যান্য খরচ − বেতন। স্টক ঘাটতির বিক্রয় লাভ-ক্ষতির হিসাবে ধরা হয়নি।</p>';
+ }
+ function exportFifo(){
+  const d=data(),L=ledger(),cat=$('mmReportCategory')?.value||'সব',breed=$('mmReportBreed')?.value||'সব',start=$('mmReportStart')?.value||'',end=$('mmReportEnd')?.value||'';
+  const list=(d.sales||[]).filter(x=>(x.type==='পাখি'||x.animalCategory)&&(cat==='সব'||(x.animalCategory||'মুরগি')===cat)&&(breed==='সব'||(x.item||x.animalCategory||'মুরগি')===breed)&&(!start||(x.date||'')>=start)&&(!end||(x.date||'')<=end)).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  const headers=['তারিখ','পোল্ট্রির ধরন','জাত','বিক্রয় সংখ্যা','ওজন (কেজি)','দর','মোট বিক্রয় (৳)','FIFO ক্রয়মূল্য (৳)','লাভ (৳)','লস (৳)','হিসাবের অবস্থা'];
+  const rows=list.map(x=>{const r=L[String(x.id)]||{complete:false,cost:0,gain:0,loss:0};return [x.date||'',x.animalCategory||'মুরগি',x.item||x.animalCategory||'',n(x.qty),n(x.weight)||'',n(x.rate),n(x.amount),n(r.cost),r.complete?n(r.gain):'',r.complete?n(r.loss):'',r.complete?'সম্পূর্ণ':'অসম্পূর্ণ / স্টক ঘাটতি']});
+  if(!rows.length)rows.push(['—','—','এই ফিল্টারে বিক্রয়ের তথ্য নেই',0,'','','','','','','তথ্য নেই']);
+  if(typeof window.downloadMorogerXlsx==='function')window.downloadMorogerXlsx('মোরগের মেলা — FIFO লাভ-ক্ষতি রিপোর্ট',headers,rows,'Moroger-Mela-FIFO-Profit-Loss.xlsx');
+  else{const csv=[headers,...rows].map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n');const u=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=u;a.download='Moroger-Mela-FIFO-Profit-Loss.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+ }
+ function init(){
+  addPanel();refresh();
+  ['mmReportCategory','mmReportBreed','mmReportStart','mmReportEnd'].forEach(id=>$(id)?.addEventListener('change',refresh));
+  document.addEventListener('click',e=>{const b=e.target?.closest?.('#mmSalesExport');if(!b)return;e.preventDefault();e.stopImmediatePropagation();exportFifo()},true);
+  const old=window.generateReport;window.generateReport=function(){if(typeof old==='function')old();const a=$('reportStart')?.value,b=$('reportEnd')?.value;if(a&&$('mmReportStart'))$('mmReportStart').value=a;if(b&&$('mmReportEnd'))$('mmReportEnd').value=b;refresh()};
+  window.mmRefreshDailyProfitLoss=refresh;
+  if(typeof window.mmRefreshFifo==='function'){const prior=window.mmRefreshFifo;window.mmRefreshFifo=function(){prior();refresh()}}
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script></body></html>';
  popup.document.open();popup.document.write(doc);popup.document.close();
  try{popup.opener=null}catch(_){}
 };
