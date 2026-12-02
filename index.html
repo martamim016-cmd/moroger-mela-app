@@ -2568,6 +2568,10 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
     const weight=isChicken()?bnNum(tr.querySelector('.row-weight')?.value):0;
     const id=tr.dataset.saleId||(tr.dataset.saleId='SAL-'+Date.now()+'-'+Math.random().toString(36).slice(2,9));
     const old=(db.sales||[]).find(x=>String(x.id)===String(id)),now=new Date();
+    // Prevent saving a sale that exceeds available stock; restore this row's old quantity when editing.
+    const stockMap=typeof derivedBirdStock==='function'?derivedBirdStock():{};
+    const available=Object.values(stockMap).filter(x=>x.category===currentCategory&&x.item===item).reduce((n,x)=>n+(Number(x.buy)||0)-(Number(x.sold)||0)+(Number(x.adjust)||0),0)+(old&&old.type==='পাখি'&&old.animalCategory===currentCategory&&old.item===item?(Number(old.qty)||0):0);
+    if(qty>available){alert('পর্যাপ্ত স্টক নেই। বর্তমান অবশিষ্ট স্টক: '+Math.max(0,available).toLocaleString('bn-BD')+' টি');throw new Error('পর্যাপ্ত স্টক নেই');}
     const entry={...(old||{}),id,type:'পাখি',animalCategory:currentCategory,item,qty,weight,rate,amount,date,time:now.toTimeString().slice(0,8),createdAt:old?.createdAt||now.toISOString(),updatedAt:now.toISOString(),savedAt:old?.savedAt||now.getTime(),cloudPending:true,historicalEntry:date<todayISO()};
     const idx=(db.sales||[]).findIndex(x=>String(x.id)===String(id));if(idx>=0)db.sales[idx]=entry;else{db.sales=db.sales||[];db.sales.unshift(entry);}
     persist();const nextBtn=tr.querySelector('.sales-next-row');if(nextBtn)nextBtn.textContent='সংরক্ষণ…';
